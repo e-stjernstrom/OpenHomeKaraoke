@@ -31,6 +31,16 @@ app.config['TEMPLATES_AUTO_RELOAD'] = True	##DEBUG
 app.secret_key = os.urandom(24)
 admin_password = K = args = None
 sock = Sock(app)
+
+
+class _QuietPolling(logging.Filter):
+	"""The vocal splitter asks for its to-do list every 2 seconds while idle; keep those
+	requests out of the access log so the log stays readable."""
+	def filter(self, record):
+		return '/get_vocal_todo_list/' not in record.getMessage()
+
+
+logging.getLogger('werkzeug').addFilter(_QuietPolling())
 os.texts = defaultdict(lambda: "")
 getString = lambda ii: os.texts[ii]
 getString1 = lambda lang, ii: os.langs[lang].get(ii, os.langs['en_US'][ii])
@@ -509,7 +519,9 @@ def refresh():
 @app.route("/files/delete", methods = ["GET", "POST"])
 @admin_only
 def delete_file():
-	song_path = request.values.get("song", "")
+	# the web page sends JSON, older pages and scripts send a form or ?song=
+	d = request.values.to_dict() | (request.get_json(silent = True) or {})
+	song_path = d.get("song", "")
 	if not is_song_file(song_path):
 		return jsonify(ok = False, error = getString2(21)), 400
 	if K.is_song_in_queue(song_path) or song_path == K.now_playing_filename:
